@@ -3,6 +3,7 @@
 import { h, clear, toast, confirmSheet, openSheet, fmtWeight, fmtVolume, fmtDuration, fmtDate, emptyState, icon } from '../ui.js';
 import { get, softDelete, commit, upsert } from '../state.js';
 import * as W from '../workout.js';
+import { copySession } from './train.js';
 
 export function destroy() {}
 
@@ -108,6 +109,10 @@ function workoutMenu(w, refresh, navigate) {
           navigate('train');
         },
       }, 'Repeat this workout'),
+      h('button', {
+        class: 'menu-item', type: 'button',
+        onclick: () => { close(); copySession(w.id); },
+      }, 'Copy for Claude'),
       h('button', {
         class: 'menu-item menu-danger', type: 'button',
         onclick: async () => {

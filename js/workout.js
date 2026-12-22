@@ -452,6 +452,57 @@ export function workoutsBetween(from, to) {
     .sort((a, b) => a.startedAt - b.startedAt);
 }
 
+/** Save the session's overall effort (RPE 1–10) and notes, after it is finished. */
+export function updateFinished(id, patch) {
+  const w = get('workouts', id);
+  if (!w) return null;
+  return upsert('workouts', { ...w, ...patch });
+}
+
+const LB = 0.45359237;
+
+/**
+ * A plain-text summary of one finished session, for pasting into a chat with
+ * Claude or a training log. Always in kilograms; warm-ups left out; a set with
+ * no load shows reps (or seconds) only; lines with nothing in them are dropped.
+ *
+ *   Workout: 2026-12-22, Push Day
+ *   Bench Press: 8 x 80 kg, 8 x 80 kg, 6 x 80 kg
+ *   Pull-Up: 10, 8, 7
+ *   RPE: 8
+ *   Notes: felt strong
+ */
+export function sessionText(workout, { units = 'kg', nameOf = (id) => get('exercises', id)?.name } = {}) {
+  const kg = (value) => {
+    const n = Number(value) || 0;
+    const v = units === 'lb' ? Math.round(n * LB * 10) / 10 : n;
+    return `${Number(v.toFixed(2))} kg`;
+  };
+  const setText = (s) => {
+    const secs = Number(s.secs) || 0;
+    const reps = Number(s.reps) || 0;
+    const load = Number(s.weight) || 0;
+    const amount = secs > 0 ? `${secs} s` : reps > 0 ? String(reps) : '';
+    if (!amount) return '';
+    return load > 0 ? `${amount} x ${kg(load)}` : amount;
+  };
+
+  const d = new Date(workout.startedAt);
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const lines = [`Workout: ${date}${workout.name ? `, ${workout.name}` : ''}`];
+
+  for (const entry of workout.entries || []) {
+    const sets = (entry.sets || []).filter((s) => !s.warmup).map(setText).filter(Boolean);
+    if (!sets.length) continue;
+    lines.push(`${nameOf(entry.exerciseId) || 'Exercise'}: ${sets.join(', ')}`);
+  }
+  const rpe = Number(workout.rpe);
+  if (rpe >= 1 && rpe <= 10) lines.push(`RPE: ${rpe}`);
+  const notes = String(workout.notes || '').replace(/\s+/g, ' ').trim();
+  if (notes) lines.push(`Notes: ${notes}`);
+  return lines.join('\n');
+}
+
 export function exercisesUsed() {
   const counts = new Map();
   for (const w of list('workouts')) {

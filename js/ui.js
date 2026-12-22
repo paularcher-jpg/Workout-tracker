@@ -103,6 +103,29 @@ export function toast(message, kind = 'info', { pr = false } = {}) {
  * own "open in new tab" and long-press behaviours work, and a standalone PWA
  * hands it to the in-app browser instead of navigating away from your session.
  */
+/**
+ * Put text on the clipboard and say so. Falls back to a hidden text box for
+ * browsers that refuse the clipboard API (an old iOS, or a page not served
+ * over HTTPS).
+ */
+export async function copyText(text, message = 'Copied') {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    const box = h('textarea', { readonly: true, style: { position: 'fixed', top: '-1000px', opacity: '0' } });
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    box.setSelectionRange(0, text.length);
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    box.remove();
+  }
+  toast(ok ? message : 'Could not copy. Try again.', ok ? 'success' : 'error');
+  return ok;
+}
+
 export function howTo(exercise, className = 'btn btn-quiet btn-sm') {
   const url = howToUrl(exercise);
   if (!url) return null;

@@ -1375,6 +1375,11 @@ a.prog-ex-name { color: var(--text); text-decoration: underline; text-decoration
   font-variant-numeric: tabular-nums;
 }
 .sum-line:last-child { border-bottom: none; }
+.sum-effort { display: flex; flex-direction: column; gap: 0.5rem; }
+/* five to a row keeps each target comfortably above 44pt on a phone */
+.rpe-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
+.rpe-chip { min-height: 44px; justify-content: center; font-variant-numeric: tabular-nums; }
+.sum-notes { min-height: 64px; }
 
 /* ---------------------------------------------------------------- session */
 

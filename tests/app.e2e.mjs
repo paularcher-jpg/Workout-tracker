@@ -1624,6 +1624,62 @@ await step('equipment searches work too: band, suspension, smith', async () => {
   }
 });
 
+console.log('\n== copy for Claude ==');
+await step('finishing a session offers effort, notes and Copy for Claude', async () => {
+  await ctx.close();
+  ({ context: ctx, page } = await newSession({ time: '2026-12-22T18:00:00' }));
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+  await page.locator('.tab[data-tab="train"]').click();
+  await page.getByRole('button', { name: 'Start empty workout' }).click();
+  const add = async (name, rows) => {
+    await page.getByRole('button', { name: '+ Add exercise' }).click();
+    await page.locator('.picker-search').fill(name);
+    await page.locator('.picker-item').filter({ has: page.locator('.picker-name', { hasText: new RegExp(`^${name}$`) }) }).click();
+    const entry = page.locator('.entry').last();
+    for (const [i, [w, r]] of rows.entries()) {
+      if (i > 0 && (await entry.locator('.set-row').count()) <= i) await entry.getByRole('button', { name: 'Add set' }).click();
+      const row = entry.locator('.set-row').nth(i);
+      await row.locator('.set-input').nth(0).fill(String(w));
+      await row.locator('.set-input').nth(1).fill(String(r));
+      await row.locator('.set-check').click();
+    }
+  };
+  await add('Barbell Bench Press', [[80, 8], [80, 8], [82.5, 6]]);
+  await add('Pull-Up', [[0, 10], [0, 8]]);
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.waitForSelector('.rpe-grid', { timeout: 5000 });
+  await page.getByRole('button', { name: 'Effort 8 out of 10' }).click();
+  await page.locator('.sum-notes').fill('Felt strong');
+});
+await step('the copied text matches the format', async () => {
+  await page.getByRole('button', { name: 'Copy for Claude' }).click();
+  // copying is asynchronous, so the message follows a moment later
+  await page.waitForFunction(() => /Copied/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 3000 })
+    .catch(async () => { throw new Error('no Copied message: ' + await page.locator('#toast').innerText()); });
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  const lines = text.split('\n');
+  const expected = [
+    /^Workout: 2026-12-22, (Evening|Afternoon|Morning) workout$/,
+    /^Barbell Bench Press: 8 x 80 kg, 8 x 80 kg, 6 x 82\.5 kg$/,
+    /^Pull-Up: 10, 8$/,
+    /^RPE: 8$/,
+    /^Notes: Felt strong$/,
+  ];
+  if (lines.length !== expected.length) throw new Error('got:\n' + text);
+  expected.forEach((re, i) => { if (!re.test(lines[i])) throw new Error(`line ${i + 1} is "${lines[i]}":\n${text}`); });
+});
+await step('a past session can be copied from History', async () => {
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.waitForSelector('.sheet', { state: 'detached', timeout: 5000 });
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.locator('.tab[data-tab="history"]').click();
+  await page.locator('.card-history').first().getByRole('button', { name: 'Options' }).click();
+  await page.locator('.menu-item', { hasText: 'Copy for Claude' }).click();
+  await page.waitForTimeout(200);
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  if (!/^Workout: 2026-12-22/.test(text) || !/RPE: 8/.test(text)) throw new Error('got:\n' + text);
+});
+
 console.log('\n== console errors ==');
 console.log(problems.length ? 'PROBLEMS:\n' + problems.map((p) => ' - ' + p).join('\n') : '  none');
 

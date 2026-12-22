@@ -1,7 +1,7 @@
 // The screen you actually use in the gym. Big tap targets, no full re-render
 // while typing, every change written to disk immediately.
 
-import { h, clear, toast, pickExercise, confirmSheet, openSheet, fmtWeight, fmtVolume, fmtDuration, units, emptyState, icon, howTo } from '../ui.js';
+import { h, clear, toast, pickExercise, confirmSheet, openSheet, fmtWeight, fmtVolume, fmtDuration, units, emptyState, icon, howTo, copyText } from '../ui.js';
 import { getState, list, get, addCustomExercise, commit } from '../state.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../exercises.js';
 import * as P from '../program.js';
@@ -724,7 +724,60 @@ function showSummary(record, previous, prs, refresh) {
         }),
       ),
 
+      effortAndNotes(record),
+
+      h('button', {
+        class: 'btn btn-secondary btn-block', type: 'button',
+        onclick: () => copySession(record.id),
+      }, 'Copy for Claude'),
       h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: close }, 'Done'),
     ),
   });
+}
+
+/** Copy a finished session as plain text, for a chat with Claude or a log. */
+export function copySession(workoutId) {
+  const w = get('workouts', workoutId);
+  if (!w) return;
+  copyText(W.sessionText(w, { units: units() }));
+}
+
+/**
+ * How hard the session felt overall (RPE 1 to 10) and any notes: both
+ * optional, both saved straight away, both included when it is copied.
+ */
+function effortAndNotes(record) {
+  let rpe = Number(get('workouts', record.id)?.rpe) || null;
+  const buttons = [];
+  const paint = () => buttons.forEach((b, i) => {
+    const on = rpe === i + 1;
+    b.classList.toggle('chip-on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  for (let n = 1; n <= 10; n++) {
+    buttons.push(h('button', {
+      class: 'chip rpe-chip', type: 'button',
+      'aria-label': `Effort ${n} out of 10`,
+      onclick: () => {
+        rpe = rpe === n ? null : n;   // tap again to clear
+        W.updateFinished(record.id, { rpe });
+        paint();
+      },
+    }, String(n)));
+  }
+  paint();
+
+  const notes = h('textarea', {
+    class: 'input sum-notes', rows: '2',
+    placeholder: 'Notes (optional)',
+    'aria-label': 'Session notes',
+    oninput: (e) => W.updateFinished(record.id, { notes: e.target.value }),
+  });
+  notes.value = get('workouts', record.id)?.notes || '';
+
+  return h('div', { class: 'sum-effort' },
+    h('p', { class: 'today-label' }, 'How hard was it? (RPE 1–10, optional)'),
+    h('div', { class: 'rpe-grid', role: 'group', 'aria-label': 'Session effort' }, buttons),
+    notes,
+  );
 }
